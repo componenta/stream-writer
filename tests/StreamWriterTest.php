@@ -143,3 +143,63 @@ it('propagates a producer failure without closing the stream or undoing prior by
         $stream->close();
     }
 });
+
+
+it('preserves accepted bytes and does not retry after a short write followed by a stall', function (): void {
+    $accepted = '';
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->expects($this->exactly(2))->method('write')->willReturnCallback(
+        static function (string $bytes) use (&$accepted): int {
+            if ($accepted === '') {
+                expect($bytes)->toBe('abcdef');
+                $accepted = substr($bytes, 0, 3);
+                return 3;
+            }
+            expect($bytes)->toBe('def');
+            return 0;
+        },
+    );
+    $stream->expects($this->never())->method('close');
+    $stream->expects($this->never())->method('detach');
+
+    expect(fn () => StreamWriter::write($stream, 'abcdef'))->toThrow(StreamWriteException::class);
+    expect($accepted)->toBe('abc');
+});
+
+it('does not consume an iterable when the destination is not writable', function (): void {
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(false);
+    $stream->expects($this->never())->method('write');
+    expect(fn () => StreamWriter::writeChunks($stream, (static function (): Generator {
+        throw new LogicException('Must not consume input.');
+        yield '';
+    })()))->toThrow(StreamWriteException::class);
+});
+
+it('does not convert programming errors into expected stream failures', function (): void {
+    $cause = new TypeError('Broken stream implementation.');
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->expects($this->once())->method('write')->willThrowException($cause);
+    $stream->expects($this->never())->method('close');
+    try {
+        StreamWriter::write($stream, 'data');
+        $this->fail('Expected the original implementation error.');
+    } catch (TypeError $error) {
+        expect($error)->toBe($cause);
+    }
+});
+
+it('does not discard caller bytes beyond a successfully written range', function (): void {
+    $stream = Utils::streamFor('abcdef');
+    try {
+        $stream->seek(1);
+        StreamWriter::writeChunks($stream, ['X', 'Y']);
+        expect($stream->tell())->toBe(3);
+        $stream->rewind();
+        expect($stream->getContents())->toBe('aXYdef');
+    } finally {
+        $stream->close();
+    }
+});
