@@ -52,6 +52,28 @@ final class StreamWriterBench
         }
     }
 
+    #[Bench\ParamProviders('sizes')]
+    public function benchShortWrites(array $params): void
+    {
+        $accepted = 0;
+        $inner = Utils::streamFor();
+        $stream = \GuzzleHttp\Psr7\FnStream::decorate($inner, [
+            'write' => static function (string $bytes) use (&$accepted): int {
+                $count = min(17, strlen($bytes));
+                $accepted += $count;
+                return $count;
+            },
+        ]);
+        try {
+            StreamWriter::write($stream, str_repeat('x', $params['size']));
+            if ($accepted !== $params['size']) {
+                throw new RuntimeException('Benchmark short writes were incomplete.');
+            }
+        } finally {
+            $stream->close();
+        }
+    }
+
     public function sizes(): iterable
     {
         yield 'small' => ['size' => 128];

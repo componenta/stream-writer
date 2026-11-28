@@ -203,3 +203,32 @@ it('does not discard caller bytes beyond a successfully written range', function
         $stream->close();
     }
 });
+
+
+it('preserves binary data as the amount accepted per write falls and recovers', function (): void {
+    $actual = '';
+    $calls = 0;
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->method('write')->willReturnCallback(
+        static function (string $bytes) use (&$actual, &$calls): int {
+            ++$calls;
+            $limit = match (true) {
+                $calls < 200 => 1,
+                $calls < 500 => 17,
+                $calls < 600 => 1024,
+                default => strlen($bytes),
+            };
+            $accepted = min(strlen($bytes), $limit);
+            $actual .= substr($bytes, 0, $accepted);
+            return $accepted;
+        },
+    );
+    $stream->expects($this->never())->method('close');
+    $stream->expects($this->never())->method('detach');
+    $payload = str_repeat("\0\xffabc", 50000);
+
+    StreamWriter::write($stream, $payload);
+
+    expect($actual)->toBe($payload);
+});

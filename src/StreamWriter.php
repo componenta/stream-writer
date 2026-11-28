@@ -64,21 +64,26 @@ final class StreamWriter
     private static function writeBytes(StreamInterface $stream, string $content): void
     {
         $length = strlen($content);
+        $request = self::CHUNK_SIZE;
         for ($offset = 0; $offset < $length;) {
-            $chunk = substr($content, $offset, self::CHUNK_SIZE);
+            $chunk = substr($content, $offset, $request);
             $size = strlen($chunk);
-            for ($position = 0; $position < $size;) {
-                try {
-                    $written = $stream->write($position === 0 ? $chunk : substr($chunk, $position));
-                } catch (RuntimeException $error) {
-                    throw new StreamWriteException('Unable to write to stream.', previous: $error);
-                }
-                if ($written <= 0 || $written > $size - $position) {
-                    throw new StreamWriteException('Stream did not accept a valid positive byte count.');
-                }
-                $position += $written;
+            try {
+                $written = $stream->write($chunk);
+            } catch (RuntimeException $error) {
+                throw new StreamWriteException('Unable to write to stream.', previous: $error);
             }
-            $offset += $size;
+            if ($written <= 0 || $written > $size) {
+                throw new StreamWriteException('Stream did not accept a valid positive byte count.');
+            }
+            $offset += $written;
+            // Reduce copies after short writes; recover the bounded request
+            // size when the stream starts accepting complete requests.
+            if ($written < $size) {
+                $request = $written;
+            } elseif ($request < self::CHUNK_SIZE) {
+                $request = min(self::CHUNK_SIZE, $request * 2);
+            }
         }
     }
 }
