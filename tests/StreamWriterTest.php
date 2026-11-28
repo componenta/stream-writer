@@ -121,3 +121,25 @@ it('allows empty chunks at a zero-byte limit and exposes expected failures throu
         $stream->close();
     }
 });
+
+
+it('propagates a producer failure without closing the stream or undoing prior bytes', function (): void {
+    $stream = Utils::streamFor();
+    $failure = new LogicException('Producer failed.');
+    try {
+        try {
+            StreamWriter::writeChunks($stream, (static function () use ($failure): Generator {
+                yield 'prefix';
+                throw $failure;
+            })());
+            $this->fail('Expected producer failure.');
+        } catch (LogicException $error) {
+            expect($error)->toBe($failure);
+        }
+        expect($stream->isWritable())->toBeTrue();
+        $stream->rewind();
+        expect($stream->getContents())->toBe('prefix');
+    } finally {
+        $stream->close();
+    }
+});
