@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Stdlib;
 
 use Componenta\Stdlib\Exception\StreamWriteException;
+use Componenta\Stdlib\Exception\StreamWriteExceptionInterface;
 use Componenta\Stdlib\Exception\StreamWriteLimitException;
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
@@ -27,8 +28,7 @@ final class StreamWriter
     /**
      * @param iterable<string> $chunks
      * @throws InvalidArgumentException
-     * @throws StreamWriteException
-     * @throws StreamWriteLimitException
+     * @throws StreamWriteExceptionInterface
      */
     public static function writeChunks(StreamInterface $stream, iterable $chunks, ?int $maxBytes = null): void
     {
@@ -38,6 +38,8 @@ final class StreamWriter
         self::validate($stream);
         $remaining = $maxBytes;
         foreach ($chunks as $chunk) {
+            // PHPDoc generics are not enforced on incoming iterables.
+            // @phpstan-ignore function.alreadyNarrowedType
             if (!is_string($chunk)) {
                 throw new InvalidArgumentException('Every chunk must be a string.');
             }

@@ -105,3 +105,19 @@ it('rejects negative limits without iterating the source', function (): void {
     })(), -1))->toThrow(InvalidArgumentException::class);
     $stream->close();
 });
+
+it('allows empty chunks at a zero-byte limit and exposes expected failures through the package contract', function (): void {
+    $stream = Utils::streamFor();
+    try {
+        StreamWriter::writeChunks($stream, ['', ''], 0);
+        try {
+            StreamWriter::writeChunks($stream, ['a'], 0);
+            $this->fail('Expected the zero-byte limit to reject a nonempty chunk.');
+        } catch (\Componenta\Stdlib\Exception\StreamWriteExceptionInterface $error) {
+            expect($error)->toBeInstanceOf(StreamWriteLimitException::class);
+        }
+        expect($stream->tell())->toBe(0);
+    } finally {
+        $stream->close();
+    }
+});

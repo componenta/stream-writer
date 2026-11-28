@@ -55,3 +55,5 @@ Both methods leave the stream open and do not seek, rewind, detach, flush, trunc
 Exceptions are in `Componenta\Stdlib\Exception`. The limit exception exposes `maxBytes`; a PSR-7 write exception is preserved as the previous cause. Unexpected programming errors and exceptions from other stream methods are not indiscriminately converted.
 
 Use [ResourceStreamWriter](https://github.com/componenta/resource-stream-writer) for native PHP resources.
+
+Both expected write and limit exceptions implement `StreamWriteExceptionInterface` for consumers that handle them together. Invalid arguments and iterator errors remain separate.
