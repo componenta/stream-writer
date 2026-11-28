@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+use Componenta\Stdlib\StreamWriter;
+use Componenta\Stdlib\Exception\StreamWriteException;
+use Componenta\Stdlib\Exception\StreamWriteLimitException;
+use GuzzleHttp\Psr7\Utils;
+use Psr\Http\Message\StreamInterface;
+
+it('writes at the current position and leaves the caller-owned stream open', function (): void {
+    $stream = Utils::streamFor('abcdef');
+    try {
+        $stream->seek(2);
+        StreamWriter::write($stream, "\0\xff");
+        expect($stream->tell())->toBe(4);
+        $stream->rewind();
+        expect($stream->getContents())->toBe("ab\0\xffef");
+    } finally {
+        $stream->close();
+    }
+});
+
+it('retries short writes without losing or duplicating bytes', function (): void {
+    $actual = '';
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->method('write')->willReturnCallback(static function (string $bytes) use (&$actual): int {
+        $accepted = min(17, strlen($bytes));
+        $actual .= substr($bytes, 0, $accepted);
+        return $accepted;
+    });
+    $stream->expects($this->never())->method('close');
+    $stream->expects($this->never())->method('detach');
+    $stream->expects($this->never())->method('seek');
+    $stream->expects($this->never())->method('rewind');
+
+    $content = str_repeat("abc\0", 17000);
+    StreamWriter::write($stream, $content);
+    expect($actual)->toBe($content);
+});
+
+it('fails on zero, negative or impossible reported byte counts', function (int $count): void {
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->expects($this->once())->method('write')->with('abc')->willReturn($count);
+    expect(fn () => StreamWriter::write($stream, 'abc'))->toThrow(StreamWriteException::class);
+})->with([0, -1, 4]);
+
+it('preserves the native PSR-7 write failure as previous', function (): void {
+    $cause = new RuntimeException('disk full');
+    $stream = $this->createStub(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->method('write')->willThrowException($cause);
+
+    try {
+        StreamWriter::write($stream, 'abc');
+        $this->fail('Expected write failure.');
+    } catch (StreamWriteException $error) {
+        expect($error->getPrevious())->toBe($cause);
+    }
+});
+
+it('rejects a non-writable stream even for empty input', function (): void {
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(false);
+    $stream->expects($this->never())->method('write');
+    expect(fn () => StreamWriter::write($stream, ''))->toThrow(StreamWriteException::class);
+});
+
+it('writes chunks in order without collecting the whole iterable', function (): void {
+    $stream = Utils::streamFor();
+    StreamWriter::writeChunks($stream, (static function () use ($stream): Generator {
+        yield 'ab';
+        expect($stream->tell())->toBe(2);
+        yield '';
+        yield 'cd';
+    })(), 4);
+    $stream->rewind();
+    expect($stream->getContents())->toBe('abcd');
+    $stream->close();
+});
+
+it('rejects an overflowing chunk before writing any of its bytes', function (): void {
+    $stream = Utils::streamFor();
+    expect(fn () => StreamWriter::writeChunks($stream, ['abc', 'de'], 4))
+        ->toThrow(StreamWriteLimitException::class);
+    $stream->rewind();
+    expect($stream->getContents())->toBe('abc');
+    $stream->close();
+});
+
+it('rejects non-string chunks rather than coercing them', function (): void {
+    $stream = Utils::streamFor();
+    expect(fn () => StreamWriter::writeChunks($stream, [123]))->toThrow(InvalidArgumentException::class);
+    expect($stream->tell())->toBe(0);
+    $stream->close();
+});
+
+it('rejects negative limits without iterating the source', function (): void {
+    $stream = Utils::streamFor();
+    expect(fn () => StreamWriter::writeChunks($stream, (static function (): Generator {
+        throw new LogicException('Must not iterate');
+        yield '';
+    })(), -1))->toThrow(InvalidArgumentException::class);
+    $stream->close();
+});
