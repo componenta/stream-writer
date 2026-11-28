@@ -38,6 +38,20 @@ final class StreamWriterBench
         }
     }
 
+    #[Bench\ParamProviders('sizes')]
+    public function benchDirectPsr7Write(array $params): void
+    {
+        $stream = Utils::streamFor();
+        try {
+            $content = str_repeat('x', $params['size']);
+            if ($stream->write($content) !== strlen($content)) {
+                throw new RuntimeException('Benchmark direct PSR-7 write was incomplete.');
+            }
+        } finally {
+            $stream->close();
+        }
+    }
+
     public function sizes(): iterable
     {
         yield 'small' => ['size' => 128];
