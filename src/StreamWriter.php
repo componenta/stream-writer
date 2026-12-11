@@ -14,13 +14,16 @@ use RuntimeException;
 /** Complete writes to caller-owned PSR-7 streams. */
 final class StreamWriter
 {
+    /** @use StreamWriteOperations<StreamInterface> */
+    use StreamWriteOperations;
+
     private function __construct() {}
 
     /** @throws StreamWriteException */
     public static function write(StreamInterface $stream, string $content): void
     {
         self::validate($stream);
-        self::writeBytes($stream, $content);
+        self::writeBytes($stream, $content, false);
     }
 
     /**
@@ -30,16 +33,9 @@ final class StreamWriter
      */
     public static function writeChunks(StreamInterface $stream, iterable $chunks, ?int $maxBytes = null): void
     {
-        StreamWriteOperations::requireLimit($maxBytes);
+        self::requireLimit($maxBytes);
         self::validate($stream);
-        StreamWriteOperations::writeChunks(
-            $chunks,
-            $maxBytes,
-            static function (string $chunk) use ($stream): void {
-                self::writeBytes($stream, $chunk);
-            },
-            static fn (int $limit): StreamWriteLimitException => new StreamWriteLimitException($limit),
-        );
+        self::writeChunkSequence($stream, $chunks, $maxBytes, false);
     }
 
     private static function validate(StreamInterface $stream): void
@@ -49,20 +45,29 @@ final class StreamWriter
         }
     }
 
-    private static function writeBytes(StreamInterface $stream, string $content): void
+    /** @param StreamInterface $stream */
+    private static function writeChunk(mixed $stream, string $content, bool $direct): void
     {
-        StreamWriteOperations::write(
-            $content,
-            static function (string $chunk) use ($stream): int {
-                try {
-                    return $stream->write($chunk);
-                } catch (RuntimeException $error) {
-                    throw new StreamWriteException('Unable to write to stream.', previous: $error);
-                }
-            },
-            static fn (): StreamWriteException => new StreamWriteException(
-                'Stream did not accept a valid positive byte count.',
-            ),
-        );
+        self::writeBytes($stream, $content, $direct);
+    }
+
+    /** @param StreamInterface $stream */
+    private static function writePart(mixed $stream, string $content): int
+    {
+        try {
+            return $stream->write($content);
+        } catch (RuntimeException $error) {
+            throw new StreamWriteException('Unable to write to stream.', previous: $error);
+        }
+    }
+
+    private static function invalidProgress(): StreamWriteException
+    {
+        return new StreamWriteException('Stream did not accept a valid positive byte count.');
+    }
+
+    private static function limitFailure(int $limit): StreamWriteLimitException
+    {
+        return new StreamWriteLimitException($limit);
     }
 }
