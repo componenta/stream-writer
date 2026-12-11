@@ -167,6 +167,54 @@ it('preserves accepted bytes and does not retry after a short write followed by 
     expect($accepted)->toBe('abc');
 });
 
+it('preserves accepted bytes and exception semantics after a partial write', function (bool $expectedFailure): void {
+    $accepted = '';
+    $cause = $expectedFailure ? new RuntimeException('Transport failure.') : new TypeError('Implementation defect.');
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->expects($this->exactly(2))->method('write')->willReturnCallback(
+        static function (string $bytes) use (&$accepted, $cause): int {
+            if ($accepted !== '') {
+                throw $cause;
+            }
+            $accepted = substr($bytes, 0, 3);
+            return 3;
+        },
+    );
+    $stream->expects($this->never())->method('close');
+    $stream->expects($this->never())->method('detach');
+    try {
+        StreamWriter::write($stream, 'abcdef');
+        $this->fail('Expected the subsequent transport failure.');
+    } catch (StreamWriteException|TypeError $error) {
+        if ($expectedFailure) {
+            expect($error)->toBeInstanceOf(StreamWriteException::class)
+                ->and($error->getPrevious())->toBe($cause);
+        } else {
+            expect($error)->toBe($cause);
+        }
+    }
+    expect($accepted)->toBe('abc');
+})->with([true, false]);
+
+it('rejects invalid counts after partial progress without another write', function (int $invalidCount): void {
+    $accepted = '';
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->expects($this->exactly(2))->method('write')->willReturnCallback(
+        static function (string $bytes) use (&$accepted, $invalidCount): int {
+            if ($accepted !== '') {
+                return $invalidCount;
+            }
+            $accepted = substr($bytes, 0, 3);
+            return 3;
+        },
+    );
+    $stream->expects($this->never())->method('close');
+    expect(fn () => StreamWriter::write($stream, 'abcdef'))->toThrow(StreamWriteException::class);
+    expect($accepted)->toBe('abc');
+})->with([-1, 4]);
+
 it('does not consume an iterable when the destination is not writable', function (): void {
     $stream = $this->createMock(StreamInterface::class);
     $stream->method('isWritable')->willReturn(false);
