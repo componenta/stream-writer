@@ -1,0 +1,5 @@
+# Shared stream writer integration
+
+Baseline: `9c560ecc360329644c3fa2de5bfa07e9ab82978b`. Native writer candidate: [`8d511ca2613afa37ac5bb3efcdd222ebd1ee1552`](https://github.com/componenta/resource-stream-writer/commit/8d511ca2613afa37ac5bb3efcdd222ebd1ee1552).
+
+The PSR-7 façade delegates complete writes and bounded chunk consumption to the PHP-only shared StreamWriteOperations. Native stream acquisition/diagnostics and PSR stream exception translation remain distinct. No transport is closed, detached, repositioned or flushed by the writer. Existing tests and mutation/coverage thresholds remain unchanged. The additional cross-transport contract test uses both actual public writeChunks methods and independently specified expected bytes, rejection boundaries and ownership. CI uses the exact candidate as an isolated stable-version Composer path package (1.1.0); production package metadata requires the intended new additive dependency line. No publication is authorized. All CI and benchmark outcomes for this candidate are pending.

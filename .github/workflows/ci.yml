@@ -10,12 +10,27 @@ jobs:
         php: ['8.4', '8.5']
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/resource-stream-writer
+          ref: 8d511ca2613afa37ac5bb3efcdd222ebd1ee1552
+          path: .integration-resource-stream-writer
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
           coverage: ${{ runner.os == 'Linux' && matrix.php == '8.5' && 'pcov' || 'none' }}
       - run: composer validate --strict
-      - run: composer install --no-interaction --prefer-dist
+      - name: Install exact native writer candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C .integration-resource-stream-writer rev-parse HEAD)" = "8d511ca2613afa37ac5bb3efcdd222ebd1ee1552"
+          composer config --json repositories.unified-stream-writer '{"type":"path","url":".integration-resource-stream-writer","options":{"symlink":false,"versions":{"componenta/resource-stream-writer":"1.1.0"}}}'
+          composer install --no-interaction --prefer-dist
+          diff -qr .integration-resource-stream-writer/src vendor/componenta/resource-stream-writer/src
+      - run: composer check-platform-reqs
+      - run: composer audit --locked
       - run: composer check
       - name: Measure source line coverage
         if: runner.os == 'Linux' && matrix.php == '8.5'

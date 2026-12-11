@@ -232,3 +232,36 @@ it('preserves binary data as the amount accepted per write falls and recovers', 
 
     expect($actual)->toBe($payload);
 });
+
+it('preserves identical bytes, limits, and ownership through both writer transports', function (): void {
+    // Use real native and PSR streams. The same producer contract applies
+    // to both transports; a rejected chunk must leave its prefix intact.
+    $native = fopen('php://temp', 'w+b');
+    $psr = Utils::streamFor('prefix-tail');
+    try {
+        fwrite($native, 'prefix-tail');
+        fseek($native, 7);
+        $psr->seek(7);
+        $chunks = static function (): Generator {
+            yield "a\0";
+            yield '';
+            yield "\xffb";
+            yield 'rejected';
+        };
+        expect(fn () => \Componenta\Stdlib\ResourceStreamWriter::writeChunks($native, $chunks(), 4))
+            ->toThrow(\Componenta\Stdlib\Exception\ResourceStreamWriteLimitException::class)
+            ->and(fn () => StreamWriter::writeChunks($psr, $chunks(), 4))
+            ->toThrow(StreamWriteLimitException::class);
+        expect(ftell($native))->toBe(11)
+            ->and($psr->tell())->toBe(11)
+            ->and(is_resource($native))->toBeTrue()
+            ->and($psr->isWritable())->toBeTrue();
+        rewind($native);
+        $psr->rewind();
+        expect(stream_get_contents($native))->toBe("prefix-a\0\xffb")
+            ->and($psr->getContents())->toBe("prefix-a\0\xffb");
+    } finally {
+        fclose($native);
+        $psr->close();
+    }
+});
