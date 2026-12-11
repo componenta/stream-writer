@@ -30,7 +30,9 @@ jobs:
           composer install --no-interaction --prefer-dist
           diff -qr .integration-resource-stream-writer/src vendor/componenta/resource-stream-writer/src
       - run: composer check-platform-reqs
-      - run: composer audit --locked
+      # PHPBench's existing dev-only doctrine/annotations is abandoned.
+      # Vulnerability advisories still fail this check, as in the reader suites.
+      - run: composer audit --locked --abandoned=report
       - run: composer check
       - name: Measure source line coverage
         if: runner.os == 'Linux' && matrix.php == '8.5'
