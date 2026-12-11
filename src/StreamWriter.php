@@ -7,6 +7,7 @@ namespace Componenta\Stdlib;
 use Componenta\Stdlib\Exception\StreamWriteException;
 use Componenta\Stdlib\Exception\StreamWriteExceptionInterface;
 use Componenta\Stdlib\Exception\StreamWriteLimitException;
+use Closure;
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
@@ -50,11 +51,22 @@ final class StreamWriter
     /** @param StreamInterface $stream */
     private static function writePart(mixed $stream, string $content): int
     {
-        try {
-            return $stream->write($content);
-        } catch (RuntimeException $error) {
-            throw new StreamWriteException('Unable to write to stream.', previous: $error);
-        }
+        return $stream->write($content);
+    }
+
+    /** @param StreamInterface $stream
+     *  @return Closure(string): int
+     */
+    private static function partialWriter(mixed $stream): Closure
+    {
+        return $stream->write(...);
+    }
+
+    private static function writeFailure(\Throwable $error): \Throwable
+    {
+        return $error instanceof RuntimeException
+            ? new StreamWriteException('Unable to write to stream.', previous: $error)
+            : $error;
     }
 
     private static function invalidProgress(): StreamWriteException
