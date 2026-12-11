@@ -227,6 +227,32 @@ it('rejects invalid counts after partial progress without another write', functi
     expect($accepted)->toBe('abc');
 })->with([-1, 4]);
 
+it('does not advance a producer after an accepted chunk fails during writing', function (?int $limit): void {
+    $accepted = '';
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->expects($this->exactly(2))->method('write')->willReturnCallback(
+        static function (string $bytes) use (&$accepted): int {
+            if ($accepted !== '') {
+                return 0;
+            }
+            $accepted = substr($bytes, 0, 3);
+            return 3;
+        },
+    );
+    $stream->expects($this->never())->method('close');
+    $stream->expects($this->never())->method('detach');
+    $producer = static function (): Generator {
+        yield '';
+        yield 'abcdef';
+        throw new LogicException('Failed writes must not advance the producer.');
+    };
+
+    expect(fn () => StreamWriter::writeChunks($stream, $producer(), $limit))
+        ->toThrow(StreamWriteException::class);
+    expect($accepted)->toBe('abc');
+})->with([[null], [6], [PHP_INT_MAX]]);
+
 it('does not consume an iterable when the destination is not writable', function (): void {
     $stream = $this->createMock(StreamInterface::class);
     $stream->method('isWritable')->willReturn(false);
