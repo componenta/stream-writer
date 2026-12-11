@@ -15,7 +15,9 @@ use RuntimeException;
 final class StreamWriter
 {
     /** @use StreamWriteOperations<StreamInterface> */
-    use StreamWriteOperations;
+    use StreamWriteOperations {
+        writeBytes as private writeChunk;
+    }
 
     private function __construct() {}
 
@@ -23,7 +25,7 @@ final class StreamWriter
     public static function write(StreamInterface $stream, string $content): void
     {
         self::validate($stream);
-        self::writeBytes($stream, $content, false);
+        self::writeBytes($stream, $content, strlen($content), false);
     }
 
     /**
@@ -43,12 +45,6 @@ final class StreamWriter
         if (!$stream->isWritable()) {
             throw new StreamWriteException('Stream is not writable.');
         }
-    }
-
-    /** @param StreamInterface $stream */
-    private static function writeChunk(mixed $stream, string $content, bool $direct): void
-    {
-        self::writeBytes($stream, $content, $direct);
     }
 
     /** @param StreamInterface $stream */
