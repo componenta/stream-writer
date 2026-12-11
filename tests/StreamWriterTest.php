@@ -47,6 +47,18 @@ it('fails on zero, negative or impossible reported byte counts', function (int $
     expect(fn () => StreamWriter::write($stream, 'abc'))->toThrow(StreamWriteException::class);
 })->with([0, -1, 4]);
 
+it('rejects over-reported progress even when it equals the entire remaining payload', function (): void {
+    $payload = str_repeat("\0\xffabc", 14000);
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->expects($this->once())->method('write')->willReturnCallback(
+        static fn (string $request): int => max(strlen($request) + 1, strlen($payload)),
+    );
+    $stream->expects($this->never())->method('close');
+    $stream->expects($this->never())->method('detach');
+    expect(fn () => StreamWriter::write($stream, $payload))->toThrow(StreamWriteException::class);
+});
+
 it('preserves the native PSR-7 write failure as previous', function (): void {
     $cause = new RuntimeException('disk full');
     $stream = $this->createStub(StreamInterface::class);
