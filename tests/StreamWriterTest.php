@@ -319,6 +319,35 @@ it('preserves binary data as the amount accepted per write falls and recovers', 
     expect($actual)->toBe($payload);
 });
 
+it('keeps the correct destination when a transport performs nested writes during partial progress', function (): void {
+    $inner = Utils::streamFor();
+    $outer = $this->createMock(StreamInterface::class);
+    $outer->method('isWritable')->willReturn(true);
+    $outer->expects($this->never())->method('close');
+    $outer->expects($this->never())->method('detach');
+    $received = '';
+    $calls = 0;
+    $outer->method('write')->willReturnCallback(static function (string $request) use ($inner, &$received, &$calls): int {
+        if (++$calls === 2) {
+            StreamWriter::writeChunks($inner, ['nested', "\0", 'write']);
+        }
+        $count = min(3, strlen($request));
+        $received .= substr($request, 0, $count);
+        return $count;
+    });
+    try {
+        $chunks = ["abc\0def", "\xffxyz"];
+        StreamWriter::writeChunks($outer, $chunks, strlen(implode('', $chunks)));
+        expect($received)->toBe(implode('', $chunks));
+        expect($calls)->toBeGreaterThan(2);
+        $inner->rewind();
+        expect($inner->getContents())->toBe("nested\0write");
+        expect($inner->isWritable())->toBeTrue();
+    } finally {
+        $inner->close();
+    }
+});
+
 it('preserves identical bytes, limits, and ownership through both writer transports', function (): void {
     // Use real native and PSR streams. The same producer contract applies
     // to both transports; a rejected chunk must leave its prefix intact.
