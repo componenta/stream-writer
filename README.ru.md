@@ -2,12 +2,12 @@
 
 [English](README.md)
 
-Полная запись двоичных данных в потоки PSR-7, принадлежащие вызывающему коду. Требуется PHP 8.4+ в пределах PHP 8.x и psr/http-message 2.x. Реализация потока не является зависимостью библиотеки.
+Полная запись двоичных данных в потоки PSR-7, принадлежащие вызывающему коду. Требуются PHP 8.4+ в пределах PHP 8.x, `psr/http-message` 2.x и `componenta/resource-stream-writer` ^1.1. Реализация потока не является зависимостью библиотеки.
 
 ## Установка
 
 ```sh
-composer require componenta/stream-writer:^1.0
+composer require componenta/stream-writer:^1.1
 ```
 
 ## Использование

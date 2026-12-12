@@ -2,12 +2,12 @@
 
 [Русский](README.ru.md)
 
-Complete binary-safe writes to PSR-7 streams owned by the caller. Requires PHP 8.4+ within PHP 8.x and psr/http-message 2.x. No stream implementation is required by the library.
+Complete binary-safe writes to PSR-7 streams owned by the caller. Requires PHP 8.4+ within PHP 8.x, `psr/http-message` 2.x and `componenta/resource-stream-writer` ^1.1. No stream implementation is required by the library.
 
 ## Installation
 
 ```sh
-composer require componenta/stream-writer:^1.0
+composer require componenta/stream-writer:^1.1
 ```
 
 ## Quick start
