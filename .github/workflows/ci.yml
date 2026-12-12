@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: componenta/resource-stream-writer
-          ref: aa03a6a7224ff72d0f85a05d0f4b40ce4a817656
+          ref: 18af55581336e147be311ac8ecd90e8caba0b39e
           path: .integration-resource-stream-writer
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C .integration-resource-stream-writer rev-parse HEAD)" = "aa03a6a7224ff72d0f85a05d0f4b40ce4a817656"
+          test "$(git -C .integration-resource-stream-writer rev-parse HEAD)" = "18af55581336e147be311ac8ecd90e8caba0b39e"
           composer config --json repositories.unified-stream-writer '{"type":"path","url":".integration-resource-stream-writer","options":{"symlink":false,"versions":{"componenta/resource-stream-writer":"1.1.0"}}}'
           composer install --no-interaction --prefer-dist
           diff -qr .integration-resource-stream-writer/src vendor/componenta/resource-stream-writer/src
