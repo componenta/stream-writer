@@ -319,6 +319,35 @@ it('preserves binary data as the amount accepted per write falls and recovers', 
     expect($actual)->toBe($payload);
 });
 
+it('bounds write requests and recovers request size after positive short progress', function (): void {
+    // A transport may initially accept only a small prefix, then recover.
+    // Check the observable offered bytes, not internal loop variables.
+    $payload = str_repeat("\0\xffabc", 40000);
+    $accepted = '';
+    $sizes = [];
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->expects($this->never())->method('close');
+    $stream->expects($this->never())->method('detach');
+    $stream->expects($this->never())->method('seek');
+    $stream->method('write')->willReturnCallback(
+        static function (string $request) use ($payload, &$accepted, &$sizes): int {
+            $length = strlen($request);
+            expect($length)->toBeGreaterThan(0)->toBeLessThanOrEqual(65536);
+            expect($request)->toBe(substr($payload, strlen($accepted), $length));
+            $sizes[] = $length;
+            $count = count($sizes) === 1 ? min(31, $length) : $length;
+            $accepted .= substr($request, 0, $count);
+            return $count;
+        },
+    );
+    StreamWriter::write($stream, $payload);
+    expect($accepted)->toBe($payload);
+    expect(count($sizes))->toBeGreaterThan(2);
+    expect($sizes[1])->toBeLessThanOrEqual(31);
+    expect(max(array_slice($sizes, 2)))->toBe(65536);
+});
+
 it('keeps the correct destination when a transport performs nested writes during partial progress', function (): void {
     $inner = Utils::streamFor();
     $outer = $this->createMock(StreamInterface::class);
