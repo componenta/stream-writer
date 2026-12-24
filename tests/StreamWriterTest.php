@@ -93,13 +93,34 @@ it('writes chunks in order without collecting the whole iterable', function (): 
     $stream->close();
 });
 
-it('rejects an overflowing chunk before writing any of its bytes', function (): void {
+it('bounds each write when one producer chunk exceeds 64 KiB', function (): void {
+    $payload = str_repeat("\0\xff", 32768) . 'x';
+    $accepted = '';
+    $stream = $this->createStub(StreamInterface::class);
+    $stream->method('isWritable')->willReturn(true);
+    $stream->method('write')->willReturnCallback(static function (string $bytes) use (&$accepted): int {
+        expect(strlen($bytes))->toBeLessThanOrEqual(65536);
+        $accepted .= $bytes;
+        return strlen($bytes);
+    });
+
+    StreamWriter::writeChunks($stream, [$payload], strlen($payload));
+
+    expect($accepted)->toBe($payload);
+});
+
+it('reports the original limit and rejects the whole overflowing chunk', function (): void {
     $stream = Utils::streamFor();
-    expect(fn () => StreamWriter::writeChunks($stream, ['abc', 'de'], 4))
-        ->toThrow(StreamWriteLimitException::class);
-    $stream->rewind();
-    expect($stream->getContents())->toBe('abc');
-    $stream->close();
+    try {
+        StreamWriter::writeChunks($stream, ['AB', "\0C"], 3);
+        $this->fail('Expected the second chunk to exceed the limit.');
+    } catch (StreamWriteLimitException $error) {
+        expect($error->maxBytes)->toBe(3)
+            ->and($error->getMessage())->toBe('Write exceeds the limit of 3 bytes.')
+            ->and((string) $stream)->toBe('AB');
+    } finally {
+        $stream->close();
+    }
 });
 
 it('rejects non-string chunks rather than coercing them', function (): void {
