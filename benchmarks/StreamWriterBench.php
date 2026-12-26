@@ -3,13 +3,48 @@
 declare(strict_types=1);
 
 use Componenta\Stdlib\StreamWriter;
+use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
 use PhpBench\Attributes as Bench;
+use Psr\Http\Message\StreamInterface;
 
 #[Bench\Revs(100)]
 #[Bench\Iterations(5)]
+#[Bench\BeforeMethods('verifyWrites')]
 final class StreamWriterBench
 {
+    private const int SHORT_WRITE_BYTES = 17;
+
+    public function verifyWrites(array $params): void
+    {
+        $content = str_repeat('x', $params['size']);
+        foreach ([
+            'write' => static fn (StreamInterface $stream) => StreamWriter::write($stream, $content),
+            'chunks' => static fn (StreamInterface $stream) => StreamWriter::writeChunks($stream, self::chunks(strlen($content)), strlen($content)),
+            'direct' => static fn (StreamInterface $stream) => $stream->write($content),
+            'short writes' => static function (StreamInterface $stream) use ($content): void {
+                StreamWriter::write(FnStream::decorate($stream, [
+                    'write' => static fn (string $bytes): int => $stream->write(substr($bytes, 0, self::SHORT_WRITE_BYTES)),
+                    'close' => static function (): void {}, // The outer check still owns the stream.
+                ]), $content);
+            },
+        ] as $subject => $write) {
+            $stream = Utils::streamFor();
+            try {
+                $write($stream);
+                if ($stream->tell() !== strlen($content)) {
+                    throw new RuntimeException("Unexpected cursor after $subject.");
+                }
+                $stream->rewind();
+                if ($stream->getContents() !== $content) {
+                    throw new RuntimeException("Unexpected bytes after $subject.");
+                }
+            } finally {
+                $stream->close();
+            }
+        }
+    }
+
     #[Bench\ParamProviders('sizes')]
     public function benchWrite(array $params): void
     {
@@ -26,13 +61,7 @@ final class StreamWriterBench
     {
         $stream = Utils::streamFor();
         try {
-            StreamWriter::writeChunks($stream, (static function () use ($params): Generator {
-                for ($remaining = $params['size']; $remaining > 0;) {
-                    $size = min($remaining, 16384);
-                    yield str_repeat('x', $size);
-                    $remaining -= $size;
-                }
-            })(), $params['size']);
+            StreamWriter::writeChunks($stream, self::chunks($params['size']), $params['size']);
         } finally {
             $stream->close();
         }
@@ -57,9 +86,9 @@ final class StreamWriterBench
     {
         $accepted = 0;
         $inner = Utils::streamFor();
-        $stream = \GuzzleHttp\Psr7\FnStream::decorate($inner, [
+        $stream = FnStream::decorate($inner, [
             'write' => static function (string $bytes) use (&$accepted): int {
-                $count = min(17, strlen($bytes));
+                $count = min(self::SHORT_WRITE_BYTES, strlen($bytes));
                 $accepted += $count;
                 return $count;
             },
@@ -78,5 +107,14 @@ final class StreamWriterBench
     {
         yield 'small' => ['size' => 128];
         yield 'large' => ['size' => 1048576];
+    }
+
+    private static function chunks(int $remaining): Generator
+    {
+        while ($remaining > 0) {
+            $size = min($remaining, 16384);
+            yield str_repeat('x', $size);
+            $remaining -= $size;
+        }
     }
 }
