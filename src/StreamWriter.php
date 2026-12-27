@@ -19,6 +19,7 @@ final class StreamWriter
         writeBytes as private writeChunk;
     }
 
+    /** @codeCoverageIgnore Static utility. PHP rejects construction before the empty body can run. */
     private function __construct() {}
 
     /** @throws StreamWriteException */

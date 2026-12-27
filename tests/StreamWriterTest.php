@@ -8,6 +8,10 @@ use Componenta\Stdlib\Exception\StreamWriteLimitException;
 use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\StreamInterface;
 
+it('rejects direct construction of the static writer', function (): void {
+    expect(static fn () => new StreamWriter())->toThrow(Error::class, 'Call to private');
+});
+
 it('writes at the current position and leaves the caller-owned stream open', function (): void {
     $stream = Utils::streamFor('abcdef');
     try {
